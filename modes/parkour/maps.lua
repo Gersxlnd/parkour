@@ -281,7 +281,7 @@ function parseMapImages(params, images, limit, target)
 	end
 end
 
--- !addmap / !removemap changes waiting for the init file: {add, key, codes, player}
+-- !addmap / !removemap changes waiting for the init file: {add, key, codes, player, author}
 maps.changes = {_count = 0}
 
 do
@@ -291,6 +291,17 @@ local rotation_keys = {
 	["1"] = "maps", ["2"] = "maps2", ["3"] = "maps3", ["4"] = "maps4", ["5"] = "maps5",
 }
 
+-- the author of the map being played, if it's this one
+local function playedMapAuthor(code)
+	local info = room.xmlMapInfo
+	if (info and info.author and info.author ~= "#Module"
+		and tonumber(info.mapCode) == code and room.currentMap == "@" .. code) then
+		return MapAuthors.normalize(info.author)
+	end
+end
+
+-- !addmap <difficulty> <codes> [author]: the author can only be left out for
+-- the map being played
 newCmd({ name = {"addmap", "removemap"},
 	perm = "manage_maps",
 	min_args = 2,
@@ -310,8 +321,18 @@ newCmd({ name = {"addmap", "removemap"},
 	local add = args[0] == "addmap"
 	local codes, seen = {}, {}
 	local code, in_rotation
+	local last = args._len
+	local author
 
-	for i = 2, args._len do
+	if add and last > 2 and not tonumber((args[last]:gsub("^@", ""))) then
+		author = MapAuthors.normalize(args[last])
+		if not author then
+			return tfm.exec.chatMessage("<v>[#] <r>Invalid map code or author: " .. args[last], player)
+		end
+		last = last - 1
+	end
+
+	for i = 2, last do
 		code = tonumber((args[i]:gsub("^@", "")))
 		if not code then
 			return tfm.exec.chatMessage("<v>[#] <r>Invalid map code: " .. args[i], player)
@@ -333,11 +354,19 @@ newCmd({ name = {"addmap", "removemap"},
 		end
 	end
 
+	if add and not author then
+		author = #codes == 1 and playedMapAuthor(codes[1])
+		if not author then
+			return tfm.exec.chatMessage("<v>[#] <r>Who made it? Play the map first, or type the author at the end: !addmap "
+				.. args[1] .. " @" .. codes[1] .. " Name#0000", player)
+		end
+	end
+
 	local changes = maps.changes
 	changes._count = changes._count + 1
-	changes[changes._count] = {add, key, codes, player}
+	changes[changes._count] = {add, key, codes, player, author}
 
-	tfm.exec.chatMessage("<v>[#] <j>Scheduled map update job.", player)
+	tfm.exec.chatMessage("<v>[#] <j>Scheduled map update job." .. (author and " Author: " .. author or ""), player)
 	chatlogCmd(cmd, player, args, ranks.mapper)
 	logCmd(cmd, player, args)
 end })
@@ -368,10 +397,12 @@ local function applyMapChanges(data)
 					tfm.exec.chatMessage("<v>[#] <r>Map @" .. code .. " is already in rotation.", player)
 				else
 					list[#list + 1] = code
+					MapAuthors.add(data, code, change[5])
 					done[#done + 1] = code
 				end
 			elseif index then
 				table.remove(list, index)
+				MapAuthors.remove(data, code)
 				done[#done + 1] = code
 			else
 				tfm.exec.chatMessage("<v>[#] <r>Map @" .. code .. " is not in rotation.", player)
@@ -429,6 +460,7 @@ onEvent("GameDataLoaded", function(data)
 
 	if data.maps then
 		applyMapChanges(data)
+		MapAuthors.load(data)
 
 		local in_file = { data.maps, data.maps2, data.maps3, data.maps4, data.maps5 }
 		local memory

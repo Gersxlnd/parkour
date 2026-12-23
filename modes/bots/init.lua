@@ -305,7 +305,7 @@ local function apply_file_operation(data, operation, file, raw_data)
 		end
 		table.sort(indexList)
 		for i=#indexList, 1, -1 do
-			table.remove(list, indexList[i])
+			MapAuthors.remove(data, table.remove(list, indexList[i]))
 		end
 		return
 	end

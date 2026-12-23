@@ -1,5 +1,5 @@
 local files = {
-	init = 17, -- ranks, maps, maps2, maps3, maps4, maps5, map_polls
+	init = 18, -- ranks, maps, maps2, maps3, maps4, maps5, map_polls, authors
 	leaderboard = 77, -- ranking, weekly
 	sanction = 84, -- sanction
 	shop = 64, -- shop
@@ -58,6 +58,11 @@ local filemanagers = {
 				objects = {
 					type = "number"
 				}
+			},
+			-- one string, see map_authors.lua
+			{
+				name = "authors",
+				type = "string"
 			},
 		}
 	}):disableValidityChecks():prepare(),

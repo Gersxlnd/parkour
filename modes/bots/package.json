@@ -5,6 +5,10 @@
 	},
 	{
 		"type": "require-file",
+		"file": "modes/parkour/map_authors.lua"
+	},
+	{
+		"type": "require-file",
 		"file": "modes/bots/init.lua"
 	}
 ]
