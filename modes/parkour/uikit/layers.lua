@@ -11,7 +11,8 @@ end
 -- adds, replaces or (text nil) removes a textarea.
 -- Returns true when it sent it: a textarea sent again goes on top, over the
 -- links of any added before it (see layers.raise).
-function layers.setText(layer, player, id, text, x, y, width, height)
+-- background, border, alpha: for a box where no image is, none by default
+function layers.setText(layer, player, id, text, x, y, width, height, background, border, alpha)
 	local texts = layer.texts[player]
 	if not texts then
 		texts = {}
@@ -20,7 +21,7 @@ function layers.setText(layer, player, id, text, x, y, width, height)
 	if texts[id] == text then return end
 	texts[id] = text
 	if text then
-		ui.addTextArea(id, text, player, x, y, width, height, 0, 0, 0, true)
+		ui.addTextArea(id, text, player, x, y, width, height, background or 0, border or 0, alpha or 0, true)
 	else
 		ui.removeTextArea(id, player)
 	end

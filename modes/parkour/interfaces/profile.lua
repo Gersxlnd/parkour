@@ -5,6 +5,7 @@ TR.style{
 
 do
 	local X, Y = 150, 25 -- under the 25px top bar
+	local X_WITH_MAPS = 20 -- the window makes room for the maps panel at its right
 	local background = "img@1a2714d0168" -- 500x375, the badge panel and the X drawn in
 	local highlighter = "img@1a25136b247" -- 40x40, under the badge used with F2
 	-- badge panel: 3 columns of 40px cells, from 29, 69 (inside 14-164, 55-361)
@@ -33,8 +34,13 @@ do
 	local ids = {
 		name = allocateId("textarea"), badges = allocateId("textarea"), stats = allocateId("textarea"),
 		info = allocateId("textarea"), close = allocateId("textarea"),
+		maps = allocateId("textarea"), maps_header = allocateId("textarea"), maps_text = allocateId("textarea"), maps_pages = allocateId("textarea"),
+		maps_close = allocateId("textarea"), maps_x = allocateId("textarea"), maps_x_link = allocateId("textarea"),
+		maps_tabs = {allocateId("textarea"), allocateId("textarea"), allocateId("textarea")},
 	}
 	local shown = newSessionTable() -- [player] = {profile, data, badge group described}
+	local maps_panel = newSessionTable() -- [player] = {difficulty, page} while the maps panel is open
+	local drawn_x = newSessionTable() -- [player] = where their window is
 	local unsaved = newSessionTable() -- [player] = true: their F2 badge changed, saved on close
 
 	local function hasBadge(file, group)
@@ -122,7 +128,14 @@ do
 	local function statsText(player, profile, file)
 		local displayStats = (not file.private_maps or player == profile or (perms[player] and perms[player].see_private_maps))
 
-		return TR.get(
+		-- the number and the arrow open and close the maps panel
+		local authored = MapAuthors.of(profile)
+		if authored then
+			authored = TR.get("authored_maps", player, "<a href='event:authored:panel'><v>" .. authored.total
+				.. "</v> <j>" .. (maps_panel[player] and "«" or "»") .. "</j></a>")
+		end
+
+		local text = TR.get(
 			"profile", player,
 			file.private_maps and TR.get("private_maps", player) or "",
 
@@ -141,7 +154,8 @@ do
 
 			weekleaderboard[profile] and ("#" .. weekleaderboard[profile]) or "N/A",
 
-			displayStats and TR.get("title_count", player, file.tc, file.cc) or "",
+			(displayStats and TR.get("title_count", player, file.tc, file.cc) or "")
+				.. (authored and (displayStats and "\n\n" or "") .. authored or ""),
 
 			displayStats and TR.get(
 				"quest_stats",
@@ -150,6 +164,76 @@ do
 				file:questStreak(5), file:questStreak(1)
 			) or ""
 		)
+		if authored then
+			-- lower blank lines, so the added line fits over the badge's text
+			text = string.gsub(text, "\n\n", "\n<font size='8'>\n</font>")
+		end
+		return text
+	end
+
+	-- the maps panel: a page per difficulty, right of the window (500-760, 0-375).
+	-- No image has it, so its boxes are textareas (they show 5px bigger on each side)
+	local MAPS_PER_PAGE = 28 -- 2 columns
+	local BOX, BOX_BORDER = 0x0F1D18, 0x33644F -- the window's colours
+	local TAB_ON, TAB_ON_BORDER = 0x24473B, 0x6FC4A4
+
+	-- the page's header and codes
+	local function mapsPageText(player, authored, difficulty, page)
+		local codes, color = authored[difficulty], difficulty_color[difficulty]
+		local parts, code = {}
+		for index = (page - 1) * MAPS_PER_PAGE + 1, math.min(#codes, page * MAPS_PER_PAGE) do
+			code = codes[index]
+			parts[#parts + 1] = "<a href='event:authored:@" .. code .. "'>@" .. code .. "</a>" .. (index % 2 == 0 and "\n" or "\t")
+		end
+		return "<font size='13'>" .. TR.get("rotation_maps", player, authored.total) .. "</font>\n<font size='12'><" .. color .. ">"
+			.. string.rep("★", difficulty) .. "</" .. color .. ">  " .. #codes .. "</font>", "<g>" .. string.rep("─", 21)
+			.. "</g>\n<textformat tabstops='[120]'><font size='12' face='Lucida Console,Liberation Mono,Courier New,Verdana'><"
+			.. color .. ">" .. table.concat(parts) .. "</" .. color .. "></font></textformat>"
+	end
+
+	local function drawMaps(layer, player, authored, X)
+		local panel = maps_panel[player]
+		if not panel then return end -- opening and closing it moves the window, which clears the layer
+
+		-- the chosen difficulty, else the first one with maps
+		local difficulty = panel[1]
+		if not difficulty or #authored[difficulty] == 0 then
+			difficulty = #authored[1] > 0 and 1 or #authored[2] > 0 and 2 or 3
+		end
+		local pages = math.ceil(#authored[difficulty] / MAPS_PER_PAGE)
+		local page = math.max(1, math.min(pages, panel[2]))
+		panel[1], panel[2] = difficulty, page
+
+		layers.setText(layer, player, ids.maps, "", X + 505, Y + 5, 250, 365, BOX, BOX_BORDER, 0.88)
+		-- two textareas around the X's link: they are sent again on every page, so
+		-- they'd cover it
+		local header, codes = mapsPageText(player, authored, difficulty, page)
+		layers.setText(layer, player, ids.maps_header, header, X + 512, Y + 12, 202, 42)
+		layers.setText(layer, player, ids.maps_text, codes, X + 512, Y + 45, 236, 263)
+
+		-- only for more than a page in the same difficulty
+		layers.setText(layer, player, ids.maps_pages, pages > 1 and ("<p align='center'>"
+			.. (page > 1 and "<a href='event:authored:page" .. (page - 1) .. "'><v>«</v></a>" or "<g>«</g>")
+			.. "  " .. page .. " / " .. pages .. "  "
+			.. (page < pages and "<a href='event:authored:page" .. (page + 1) .. "'><v>»</v></a>" or "<g>»</g>")) or nil,
+			X + 512, Y + 310, 236, 18)
+
+		local stars, color, on
+		for index = 1, 3 do
+			on = index == difficulty
+			color = #authored[index] > 0 and difficulty_color[index] or "g"
+			stars = "<" .. color .. ">" .. string.rep("★", index) .. "</" .. color .. ">"
+			if not on and #authored[index] > 0 then
+				stars = "<a href='event:authored:" .. index .. "'>" .. stars .. "</a>"
+			end
+			layers.setText(layer, player, ids.maps_tabs[index], "<p align='center'><font size='13'>" .. stars,
+				X + 519 + 80 * (index - 1), Y + 335, 62, 16, on and TAB_ON or BOX, on and TAB_ON_BORDER or BOX_BORDER, on and 1 or 0.88)
+		end
+
+		-- its X, like the window's: the box is 723-747, 12-36
+		layers.setText(layer, player, ids.maps_close, "", X + 728, Y + 17, 14, 14, 0x14271F, BOX_BORDER, 1)
+		layers.setText(layer, player, ids.maps_x, "<p align='center'><font size='12' face='Verdana' color='#D2B1AA'><b>×", X + 720, Y + 14, 30, 22)
+		layers.setText(layer, player, ids.maps_x_link, "<a href='event:authored:panel'><font size='50'>   </font></a>", X + 714, Y + 8, 37, 37)
 	end
 
 	-- data: the profile's data when it isn't in the room.
@@ -159,9 +243,18 @@ do
 		if not group and profile == player then
 			group = emoteBadge(player)
 		end
+		local authored = MapAuthors.of(profile)
+		if not authored or shown[player] and shown[player][1] ~= profile then
+			maps_panel[player] = nil
+		end
 		shown[player] = {profile, data, group}
 		local file = data or players_file[profile]
 		local layer = self.layer
+		local X = maps_panel[player] and X_WITH_MAPS or X
+		if drawn_x[player] and drawn_x[player] ~= X then
+			layers.clear(layer, player) -- a text that didn't change isn't sent again
+		end
+		drawn_x[player] = X
 		layers.setImage(layer, player, "bg", background, ":1", X, Y, 1)
 
 		-- staff icons from the top right, leftwards
@@ -214,8 +307,9 @@ do
 		layers.setText(layer, player, ids.info, infoText(player, profile, data, group), X + 175, Y + 261, 205, 100)
 		-- the X box is 459-486, 13-40
 		layers.setText(layer, player, ids.close, "<a href='event:hideprofile'><font size='50'>   </font></a>", X + 454, Y + 8, 37, 37)
+		drawMaps(layer, player, authored, X)
 	end, function(self, player)
-		shown[player] = nil
+		shown[player], maps_panel[player], drawn_x[player] = nil, nil, nil
 		if unsaved[player] then
 			unsaved[player] = nil
 			savePlayerData(player)
@@ -262,6 +356,30 @@ do
 				unsaved[player] = true
 			end
 			-- the layer sends only what changed: the info, big badge and highlighter
+			Profile:draw(player, profile, data, group)
+		elseif action == "authored" then
+			if not Profile.open[player] then return end
+			if not checkCooldown(player, "authored", 300) then return end
+			local profile, data, group = shown[player][1], shown[player][2], shown[player][3]
+			local authored = MapAuthors.of(profile)
+			local panel = maps_panel[player]
+			if args == "panel" then
+				maps_panel[player] = not panel and {nil, 1} or nil
+			elseif not panel or not authored then
+				return
+			elseif string.sub(args, 1, 1) == "@" then
+				-- in the chat, to copy it
+				local code = tonumber(string.sub(args, 2))
+				if code and table.find(authored[ panel[1] ], code) then
+					local color = difficulty_color[ panel[1] ]
+					tfm.exec.chatMessage("<v>[#] <n>@" .. code .. " <" .. color .. ">" .. string.rep("★", panel[1]), player)
+				end
+				return
+			elseif string.sub(args, 1, 4) == "page" then
+				panel[2] = tonumber(string.sub(args, 5)) or 1
+			elseif authored[tonumber(args)] then
+				panel[1], panel[2] = tonumber(args), 1
+			end
 			Profile:draw(player, profile, data, group)
 		elseif action == "prof_maps" then
 			if not checkCooldown(player, "mapsToggle", 500) then return end

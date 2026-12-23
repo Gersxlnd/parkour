@@ -253,6 +253,8 @@ translations.br = {
 	profile = "%s%s%s %s\n\nPosição no Ranking geral: <b><v>%s</v></b>\n\nPosição no Ranking semanal: <b><v>%s</v></b>\n\n%s%s",
 	map_count = "Contagem de mapas: <b><v>%s</v> / <a href='event:_help:yellow_maps'><j>%s</j></a> / <a href='event:_help:red_maps'><r>%s</r></a></b>",
 	title_count = "<b><j>«!»</j></b> Mapas completados: <b><a href='event:_help:map_count_title'><v>%s</v></a></b>\n\n<b><j>«!»</j></b> Checkpoints coletados: <b><a href='event:_help:checkpoint_count_title'><v>%s</v></a></b>",
+	authored_maps = "Mapas criados: <b>%s</b>",
+	rotation_maps = "Mapas na rotação: <b><v>%s</v></b>",
 	tribe_house_review = "Membros da tribo podem ativar/desativar o modo de revisão aqui usando o comando !review.",
 	quest_stats = "\n\nMissões completadas: <b><a href='event:_help:weekly_quest_completions'><j>%s</j></a> / <a href='event:_help:daily_quest_completions'><r>%s</r></a></b>\n\nSequência de missões: <b><a href='event:_help:weekly_quest_streak'><j>%s</j></a> / <a href='event:_help:daily_quest_streak'><r>%s</r></a></b>",
 	help_badge = "Medalhas são objetivos que um jogador pode conseguir. Clique nelas para ler suas descrições.",
